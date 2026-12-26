@@ -27,8 +27,8 @@ flowchart LR
     V --> C{"Está no<br>cache?"}
     C -->|sim| R["Resposta"]
     C -->|não| B["BrasilAPI"]
-    B --> Z["Confere e<br>organiza os dados"]
-    Z --> O["Compara os CNAEs<br>com os de oficina"]
+    B --> Z["Organiza<br>os dados"]
+    Z --> O["Parece ser<br>oficina?"]
     O --> R
 ```
 
