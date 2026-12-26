@@ -1,4 +1,4 @@
-// Contrato público de GET /v1/companies/:cnpj (seções 9.3 a 9.5 da spec).
+// Contrato público de GET /v1/companies/:cnpj.
 // O serializador do Fastify só escreve o que está aqui: campos extras nunca vazam.
 const nullableString = { type: ["string", "null"] } as const;
 

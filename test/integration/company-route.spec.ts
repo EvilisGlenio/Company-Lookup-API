@@ -53,7 +53,7 @@ describe("GET /v1/companies/:cnpj", () => {
     return { response, provider, app };
   }
 
-  it("devolve o contrato normalizado da seção 9.3", async () => {
+  it("devolve o contrato normalizado", async () => {
     const { response } = await request(async () => ({
       ...company,
       secondaryActivities: [],

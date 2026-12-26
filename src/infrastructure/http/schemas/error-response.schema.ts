@@ -1,4 +1,4 @@
-// Envelope público de erro (seção 14.1 da spec), reutilizado nas rotas e no OpenAPI.
+// Envelope público de erro, reutilizado nas rotas e no OpenAPI.
 export const errorResponseSchema = {
   type: "object",
   required: ["error"],
