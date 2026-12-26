@@ -1,10 +1,27 @@
-import { FastifyInstance } from "fastify";
+import type { FastifyInstance } from "fastify";
 
-// Quando alguém fizer uma requisição GET para a rota /health, o servidor responderá com um objeto JSON.
+const healthSchema = {
+  tags: ["Operação"],
+  summary: "Diz se o processo está no ar",
+  response: {
+    200: {
+      description: "Processo no ar. Não consulta a BrasilAPI",
+      type: "object",
+      required: ["status", "uptimeSeconds", "timestamp"],
+      properties: {
+        status: { type: "string", enum: ["ok"] },
+        uptimeSeconds: { type: "integer", minimum: 0 },
+        timestamp: { type: "string", format: "date-time" },
+      },
+    },
+  },
+};
+
 export async function registerHealthRoute(app: FastifyInstance) {
-    app.get('/health', async () => ({
-        status: 'ok', // indica que o serviço está funcionando corretamente
-        uptimeSeconds: Math.floor(process.uptime()),// mostra há quantos segundos o processo Node está rodando
-        timestamp: new Date().toISOString(),// mostra o momento em que a resposta foi gerada, no formato ISO 8601
-    }))
+  app.get("/health", { schema: healthSchema }, async () => ({
+    status: "ok",
+    // Há quantos segundos o processo Node está rodando.
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  }));
 }

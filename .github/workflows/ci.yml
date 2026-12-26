@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t company-lookup-api .
+      - name: Subir o container e consultar /health
+        run: |
+          docker run -d --name api -p 3000:3000 company-lookup-api
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-all-errors http://localhost:3000/health
+          docker stop api
+          test "$(docker inspect -f '{{.State.ExitCode}}' api)" = "0"

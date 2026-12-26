@@ -8,7 +8,7 @@ const envSchema = z
 
     HOST: z.string().min(1).default("0.0.0.0"),
 
-    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
 
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
@@ -41,6 +41,14 @@ const envSchema = z
 
     RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
 
+    // Sem valor, a interface em /docs só fica desligada em produção.
+    DOCS_UI_ENABLED: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) =>
+        value === undefined ? undefined : value === "true",
+      ),
+
     TRUST_PROXY: z
       .enum(["true", "false"])
       .default("false")
@@ -71,6 +79,7 @@ export interface AppConfig {
   cacheMaxItems: number;
   rateLimitMax: number;
   rateLimitWindowSeconds: number;
+  docsUiEnabled: boolean;
   trustProxy: boolean;
 }
 
@@ -95,6 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cacheMaxItems: parsed.CACHE_MAX_ITEMS,
     rateLimitMax: parsed.RATE_LIMIT_MAX,
     rateLimitWindowSeconds: parsed.RATE_LIMIT_WINDOW_SECONDS,
+    docsUiEnabled: parsed.DOCS_UI_ENABLED ?? parsed.NODE_ENV !== "production",
     trustProxy: parsed.TRUST_PROXY,
   };
 }

@@ -1,4 +1,8 @@
 import type { CompanyProvider } from "../../application/ports/company-provider.js";
+import {
+  silentLogger,
+  type LookupLogger,
+} from "../../application/ports/lookup-logger.js";
 import type { ProviderCompany } from "../../domain/company.js";
 import {
   AppError,
@@ -10,6 +14,9 @@ import {
 import type { AppConfig } from "../config/env.js";
 import { mapBrasilApiCompany } from "./brasil-api-company.mapper.js";
 import { brasilApiCompanySchema } from "./brasil-api-company.schema.js";
+
+const PROVIDER = "BRASIL_API";
+const USER_AGENT = "company-lookup-api/0.1.0";
 
 type ProviderConfig = Pick<
   AppConfig,
@@ -54,15 +61,49 @@ export class BrasilApiCompanyProvider implements CompanyProvider {
     this.baseUrl = config.brasilApiBaseUrl.replace(/\/*$/, "/");
   }
 
-  async findByTaxId(taxId: string): Promise<ProviderCompany | null> {
+  async findByTaxId(
+    taxId: string,
+    log: LookupLogger = silentLogger,
+  ): Promise<ProviderCompany | null> {
+    const startedAt = performance.now();
+    let providerStatus: number | null = null;
+    const fields = () => ({
+      provider: PROVIDER,
+      providerStatus,
+      durationMs: Math.round(performance.now() - startedAt),
+    });
+
+    try {
+      const company = await this.request(taxId, (status) => {
+        providerStatus = status;
+      });
+      log.info(fields(), "provider_request_completed");
+      return company;
+    } catch (error) {
+      const errorCode = error instanceof AppError ? error.code : "UNKNOWN";
+      const errorName = error instanceof Error ? error.name : "UNKNOWN";
+      log.warn(
+        { ...fields(), errorCode, errorName },
+        "provider_request_failed",
+      );
+      throw error;
+    }
+  }
+
+  private async request(
+    taxId: string,
+    onStatus: (status: number) => void,
+  ): Promise<ProviderCompany | null> {
     const url = new URL(`cnpj/v1/${encodeURIComponent(taxId)}`, this.baseUrl);
     let body: string;
 
     try {
       const response = await fetch(url, {
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", "User-Agent": USER_AGENT },
         signal: AbortSignal.timeout(this.config.providerTimeoutMs),
       });
+
+      onStatus(response.status);
 
       if (response.status === 404) {
         await response.body?.cancel();

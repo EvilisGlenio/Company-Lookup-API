@@ -1,15 +1,19 @@
 import type { CompanyLookupResult } from "../domain/company.js";
 import { CompanyNotFoundError } from "../domain/errors.js";
-import { parseTaxId } from "../domain/tax-id.js";
+import { maskTaxId, parseTaxId } from "../domain/tax-id.js";
 import { classifyWorkshop } from "../domain/workshop-classifier.js";
 import type { Clock, CompanyCache } from "./ports/company-cache.js";
 import type { CompanyProvider } from "./ports/company-provider.js";
+import { silentLogger, type LookupLogger } from "./ports/lookup-logger.js";
 
 interface LookupCompanyServiceDeps {
   provider: CompanyProvider;
   cache: CompanyCache;
   clock?: Clock;
 }
+
+// shared: outra requisição já buscava o mesmo CNPJ, e esta esperou a mesma resposta.
+type CacheStatus = "hit" | "miss" | "shared";
 
 export class LookupCompanyService {
   // Consultas em andamento por CNPJ: chamadas simultâneas compartilham a mesma promessa.
@@ -25,37 +29,62 @@ export class LookupCompanyService {
   }
 
   // Lança InvalidTaxIdError, CompanyNotFoundError ou os erros do provedor.
-  execute(rawTaxId: string): Promise<CompanyLookupResult> {
+  async execute(
+    rawTaxId: string,
+    log: LookupLogger = silentLogger,
+  ): Promise<CompanyLookupResult> {
+    const startedAt = performance.now();
     // Normaliza antes de tudo: a chave do cache e do inFlight é sempre o CNPJ canônico.
-    let taxId: string;
-    try {
-      taxId = parseTaxId(rawTaxId);
-    } catch (error) {
-      return Promise.reject(error);
-    }
+    const taxId = parseTaxId(rawTaxId);
+    const { result, cacheStatus } = await this.lookup(taxId, log);
 
+    log.info(
+      {
+        taxId: maskTaxId(taxId),
+        cacheStatus,
+        durationMs: Math.round(performance.now() - startedAt),
+      },
+      "company_lookup_completed",
+    );
+    return result;
+  }
+
+  private async lookup(
+    taxId: string,
+    log: LookupLogger,
+  ): Promise<{ result: CompanyLookupResult; cacheStatus: CacheStatus }> {
     const cached = this.cache.get(taxId);
     if (cached) {
       // Cópia rasa com metadata novo: o objeto armazenado nunca é alterado.
-      return Promise.resolve({
+      const result = {
         ...cached,
         metadata: { ...cached.metadata, cached: true },
-      });
+      };
+      log.info(
+        { taxId: maskTaxId(taxId), cacheStatus: "hit" },
+        "company_cache_hit",
+      );
+      return { result, cacheStatus: "hit" };
     }
 
     const pending = this.inFlight.get(taxId);
-    if (pending) return pending;
+    const cacheStatus = pending ? "shared" : "miss";
+    log.info({ taxId: maskTaxId(taxId), cacheStatus }, "company_cache_miss");
+    if (pending) return { result: await pending, cacheStatus };
 
-    const promise = this.loadAndCache(taxId).finally(() => {
+    const promise = this.loadAndCache(taxId, log).finally(() => {
       if (this.inFlight.get(taxId) === promise) this.inFlight.delete(taxId);
     });
     this.inFlight.set(taxId, promise);
-    return promise;
+    return { result: await promise, cacheStatus };
   }
 
   // Falhas e "não encontrado" não vão para o cache.
-  private async loadAndCache(taxId: string): Promise<CompanyLookupResult> {
-    const company = await this.provider.findByTaxId(taxId);
+  private async loadAndCache(
+    taxId: string,
+    log: LookupLogger,
+  ): Promise<CompanyLookupResult> {
+    const company = await this.provider.findByTaxId(taxId, log);
     if (!company) throw new CompanyNotFoundError();
 
     const result: CompanyLookupResult = {
