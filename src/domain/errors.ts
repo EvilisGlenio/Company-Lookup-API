@@ -26,6 +26,14 @@ export class CompanyNotFoundError extends AppError {
   }
 }
 
+export class RateLimitExceededError extends AppError {
+  readonly code = "RATE_LIMIT_EXCEEDED";
+  readonly statusCode = 429;
+  constructor() {
+    super("Limite de requisições excedido.");
+  }
+}
+
 export class ProviderError extends AppError {
   readonly code = "PROVIDER_ERROR";
   readonly statusCode = 502;

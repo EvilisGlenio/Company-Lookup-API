@@ -39,6 +39,11 @@ export function parseTaxId(value: string): string {
   return taxId;
 }
 
+// Para logs: esconde tudo, menos os dois dígitos verificadores.
+export function maskTaxId(taxId: string): string {
+  return taxId.slice(-2).padStart(taxId.length, "*");
+}
+
 export function isValidTaxId(value: string): boolean {
   try {
     parseTaxId(value);

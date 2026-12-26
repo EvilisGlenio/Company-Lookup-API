@@ -16,7 +16,7 @@ describe("error handler", () => {
 
   // Cria o app com rotas de teste que lançam erros conhecidos e desconhecidos
   async function buildTestApp() {
-    const app = await buildApp({ config: loadConfig({}) });
+    const app = await buildApp({ config: loadConfig({ LOG_LEVEL: "silent" }) });
     apps.push(app);
     app.get("/invalid-tax-id", async () => {
       throw new InvalidTaxIdError();
@@ -81,5 +81,14 @@ describe("error handler", () => {
     expect(response.json().error.requestId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
+  });
+
+  it("uses the public envelope for unknown routes", async () => {
+    const app = await buildTestApp();
+
+    const response = await app.inject({ method: "GET", url: "/nope" });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe("ROUTE_NOT_FOUND");
   });
 });

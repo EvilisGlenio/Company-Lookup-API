@@ -41,7 +41,7 @@ describe("GET /v1/companies/:cnpj", () => {
   ) {
     const provider = new FakeCompanyProvider(respond);
     const app = await buildApp({
-      config: loadConfig({}),
+      config: loadConfig({ LOG_LEVEL: "silent" }),
       companyProvider: provider,
     });
     apps.push(app);
@@ -179,5 +179,64 @@ describe("GET /v1/companies/:cnpj", () => {
 
     expect(response.statusCode).toBe(status);
     expect(response.json().error).toMatchObject({ code, requestId: "req-1" });
+  });
+
+  describe("rate limit", () => {
+    async function buildLimitedApp(env: NodeJS.ProcessEnv = {}) {
+      const app = await buildApp({
+        config: loadConfig({
+          LOG_LEVEL: "silent",
+          RATE_LIMIT_MAX: "2",
+          ...env,
+        }),
+        companyProvider: new FakeCompanyProvider(async () => company),
+      });
+      apps.push(app);
+      return (url: string, forwardedFor = "203.0.113.1") =>
+        app.inject({
+          method: "GET",
+          url,
+          headers: {
+            "x-request-id": "req-1",
+            "x-forwarded-for": forwardedFor,
+          },
+        });
+    }
+
+    it("responde 429 com o envelope padrão e mantém /health acessível", async () => {
+      const get = await buildLimitedApp();
+      const url = `/v1/companies/${TAX_ID}`;
+
+      expect((await get(url)).statusCode).toBe(200);
+      expect((await get(url)).statusCode).toBe(200);
+      const blocked = await get(url);
+
+      expect(blocked.statusCode).toBe(429);
+      expect(blocked.json()).toEqual({
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Limite de requisições excedido.",
+          requestId: "req-1",
+          details: null,
+        },
+      });
+      expect((await get("/health")).statusCode).toBe(200);
+    });
+
+    it("só separa clientes por x-forwarded-for quando TRUST_PROXY está ligado", async () => {
+      const url = `/v1/companies/${TAX_ID}`;
+      const ips = ["203.0.113.1", "203.0.113.2", "203.0.113.3"];
+
+      const direct = await buildLimitedApp();
+      const behindProxy = await buildLimitedApp({ TRUST_PROXY: "true" });
+      const statuses = async (get: typeof direct) => {
+        const result: number[] = [];
+        for (const ip of ips) result.push((await get(url, ip)).statusCode);
+        return result;
+      };
+
+      expect(await statuses(direct)).toEqual([200, 200, 429]);
+      expect(await statuses(behindProxy)).toEqual([200, 200, 200]);
+    });
   });
 });
