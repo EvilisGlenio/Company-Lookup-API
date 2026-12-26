@@ -5,7 +5,7 @@ import type {
   WorkshopClassification,
 } from "./company.js";
 
-// Política de CNAEs de oficina (spec §12.3). Conferida em 05/10/2026 na API
+// Política de CNAEs de oficina. Conferida em 05/10/2026 na API
 // oficial do IBGE: https://servicodados.ibge.gov.br/api/v2/cnae/subclasses/{codigo}
 // 4520-0 cobre "veículos automotores" em geral; 4543-9, motocicletas e motonetas.
 // As descrições vêm da consulta, nunca desta tabela.
